@@ -697,12 +697,17 @@ async function refreshDailyEngagement() {
   const sections = [
     ['#dailyCityEngagement', 'Likes and comments by user city', '/engagement/by-city', { ...filters, period: 'custom', cityBasis: 'user' }, data =>
       '<p>' + fmt(data.totalLikes) + ' likes · ' + fmt(data.totalComments) + ' comments</p>' +
-      table(['City', 'Likes', 'Comments'], data.cities.map(city => [city.cityName, fmt(city.likes), fmt(city.comments)]))],
-    ['#dailyClipActivity', 'Clips and Blinks posted', '/content/clips-blinks', filters, data =>
-      '<p>' + fmt(data.clipsPosted) + ' Clips · ' + fmt(data.blinksPosted) + ' Blinks · ' + fmt(data.totalPosted) + ' total</p>' +
-      table(['Clip poster', 'City', 'Clips'], data.clipPosters.map(poster => [
-        poster.fullName || 'Unnamed user', poster.cityName || 'Unknown', fmt(poster.count)
-      ]))],
+      table(['City', 'Likes', 'Comments', 'Total'], [
+        ['All cities', data.totalLikes, data.totalComments, data.totalEngagement],
+        ...data.cities.map(city => [city.cityName, city.likes, city.comments, city.total]),
+      ])],
+    ['#dailyClipActivity', 'Posts by city and author', '/content/clips-blinks', filters, data => {
+      const breakdown = publishingBreakdown(data);
+      return '<p>' + fmt(data.clipsPosted) + ' Clips · ' + fmt(data.blinksPosted) + ' Blinks · ' + fmt(data.totalPosted) + ' total</p>' +
+        (breakdown ? table(['Post city', 'Clips', 'Blinks'], breakdown.cities) +
+          table(['Type', 'Post city', 'Author', 'Posts'], breakdown.authors) : '<p>City and author breakdown unavailable.</p>') +
+        '<p>Feed and Deal publishing by city and author is unavailable from the documented APIs.</p>';
+    }],
   ];
   await Promise.all(sections.map(async ([selector, title, route, query, renderSection]) => {
     const heading = '<h4>' + title + ' · ' + date + ' IST</h4>';
