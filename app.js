@@ -687,14 +687,44 @@ async function loadRoster() {
   }
 }
 
+async function refreshDailyEngagement() {
+  const date = istToday();
+  const filters = { fromDate: date, toDate: date };
+  const table = (headers, rows) => rows.length
+    ? '<div style="overflow-x:auto"><table><thead><tr>' + headers.map(value => '<th scope="col">' + escapeHtml(value) + '</th>').join('') +
+      '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(value => '<td>' + escapeHtml(value) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
+    : '<p>No activity recorded.</p>';
+  const sections = [
+    ['#dailyCityEngagement', 'Likes and comments by user city', '/engagement/by-city', { ...filters, period: 'custom', cityBasis: 'user' }, data =>
+      '<p>' + fmt(data.totalLikes) + ' likes · ' + fmt(data.totalComments) + ' comments</p>' +
+      table(['City', 'Likes', 'Comments'], data.cities.map(city => [city.cityName, fmt(city.likes), fmt(city.comments)]))],
+    ['#dailyClipActivity', 'Clips and Blinks posted', '/content/clips-blinks', filters, data =>
+      '<p>' + fmt(data.clipsPosted) + ' Clips · ' + fmt(data.blinksPosted) + ' Blinks · ' + fmt(data.totalPosted) + ' total</p>' +
+      table(['Clip poster', 'City', 'Clips'], data.clipPosters.map(poster => [
+        poster.fullName || 'Unnamed user', poster.cityName || 'Unknown', fmt(poster.count)
+      ]))],
+  ];
+  await Promise.all(sections.map(async ([selector, title, route, query, renderSection]) => {
+    const heading = '<h4>' + title + ' · ' + date + ' IST</h4>';
+    try {
+      const data = await api(route, query, { city: false });
+      qs(selector).innerHTML = heading + renderSection(data);
+    } catch {
+      qs(selector).innerHTML = heading + '<p>Unavailable from the source API.</p>';
+    }
+  }));
+}
+
 async function refreshAddendumData() {
+  const dailyEngagement = refreshDailyEngagement();
   const [overviewResult, trendResult, contentResult, activityResult, amplitudeResult, paymentResult] = await Promise.allSettled([
     api('/subscriptions/overview', {}, { city: false }),
     api('/subscriptions/revenue-trend', { groupBy: state.groupBy }, { city: false }),
     api('/content/overview', {}, { city: false }),
     propertyActivityApi(),
     amplitudeApi(),
-    paymentSummaryApi()
+    paymentSummaryApi(),
+    dailyEngagement
   ]);
   if (overviewResult.status === 'fulfilled') {
     qs('#subscriptionError').hidden = true;
