@@ -705,31 +705,34 @@ async function loadRoster() {
   }
 }
 
-async function refreshDailyEngagement() {
-  const date = istToday();
-  qs('#dailyEngagementDate').textContent = `${formatDate(date)} · IST`;
-  const filters = { fromDate: date, toDate: date };
-  const table = (title, headers, rows, totalRow = false) => rows.length
+function engagementTable(title, headers, rows, totalRow = false) {
+  return rows.length
     ? `<div class="engagement-table-wrap"><table class="engagement-table"><caption>${escapeHtml(title)}</caption><thead><tr>` +
       headers.map(header => `<th scope="col">${escapeHtml(header)}</th>`).join('') + '</tr></thead><tbody>' +
       rows.map((row, index) => `<tr${totalRow && index === 0 ? ' class="engagement-total"' : ''}>` +
         row.map(value => `<td${typeof value === 'number' ? ' class="engagement-number"' : ''}>${escapeHtml(typeof value === 'number' ? fmt(value) : value)}</td>`).join('') +
         '</tr>').join('') + '</tbody></table></div>'
     : `<p class="engagement-note">No activity recorded for ${escapeHtml(title.toLowerCase())}.</p>`;
+}
+
+async function refreshDailyEngagement() {
+  const date = istToday();
+  qs('#dailyEngagementDate').textContent = `${formatDate(date)} · IST`;
+  const filters = { fromDate: date, toDate: date };
   const metrics = items => '<div class="engagement-metrics">' + items.map(([label, value]) =>
     `<div><span>${escapeHtml(label)}</span><strong>${metricText(metricNumber(value))}</strong></div>`).join('') + '</div>';
   const sections = [
     ['#dailyCityEngagement', 'Likes and comments', '/engagement/by-city', { ...filters, period: 'custom', cityBasis: 'user' }, data =>
       metrics([['Likes', data.totalLikes], ['Comments', data.totalComments], ['Interactions', data.totalEngagement]]) +
-      table('Engagement by user city', ['City', 'Likes', 'Comments', 'Total'], [
+      engagementTable('Engagement by user city', ['City', 'Likes', 'Comments', 'Total'], [
         ['All cities', data.totalLikes, data.totalComments, data.totalEngagement],
         ...cityEngagementRows(data, date, date).map(city => [city.cityName, city.likes, city.comments, city.total]),
       ], true)],
     ['#dailyClipActivity', 'Clips and Blinks', '/content/clips-blinks', filters, data => {
       const breakdown = publishingBreakdown(data);
       return metrics([['Clips', data.clipsPosted], ['Blinks', data.blinksPosted], ['Original posts', data.totalPosted]]) +
-        (breakdown ? table('Posts by city', ['Post city', 'Clips', 'Blinks'], breakdown.cities) +
-          table('Posts by author and city', ['Type', 'Post city', 'Author', 'Posts'], breakdown.authors) : '<p class="engagement-note">City and author breakdown unavailable.</p>');
+        (breakdown ? engagementTable('Posts by city', ['Post city', 'Clips', 'Blinks'], breakdown.cities) +
+          engagementTable('Posts by author and city', ['Type', 'Post city', 'Author', 'Posts'], breakdown.authors) : '<p class="engagement-note">City and author breakdown unavailable.</p>');
     }],
   ];
   await Promise.all(sections.map(async ([selector, title, route, query, renderSection]) => {
@@ -743,6 +746,33 @@ async function refreshDailyEngagement() {
   }));
 }
 
+async function refreshCityRoleLogins() {
+  const { fromDate, toDate } = dateRange();
+  const market = qs('#citySelect').value;
+  const container = qs('#cityRoleLoginRows');
+  const range = fromDate === toDate ? formatDate(fromDate) : `${formatDate(fromDate)} – ${formatDate(toDate)}`;
+  qs('#cityRoleLoginRange').textContent = `${range} · IST`;
+  container.textContent = 'Loading successful logins…';
+  try {
+    const data = await api('/city-stats/logins', { period: 'custom', fromDate, toDate });
+    if (data?.fromDate !== fromDate || data?.toDate !== toDate || !data.total ||
+        !Array.isArray(data.mainCities) || !Array.isArray(data.otherCities)) {
+      throw new Error('Login breakdown returned an unexpected range.');
+    }
+    const cities = [...data.mainCities, ...data.otherCities];
+    const selected = [data.selectedCity, ...cities].find(row => row && normalizeCityCode(row.cityCode) === market);
+    const source = market ? (selected ? [selected] : []) : [data.total, ...cities];
+    const rows = source.map(row => [
+      row.cityName || 'Unknown city', metricNumber(row.logins) ?? 'Unavailable',
+      ...['BROKER', 'BUILDER', 'DEVELOPER'].map(role =>
+        metricNumber(row.byUserType?.find(item => item.userType === role)?.logins) ?? 'Unavailable'),
+    ]);
+    container.innerHTML = engagementTable('Successful login counts', ['City', 'Total logins', 'Broker', 'Builder', 'Developer'], rows, !market);
+  } catch {
+    container.textContent = 'City-wise login breakdown unavailable.';
+  }
+}
+
 async function refreshAddendumData() {
   const dailyEngagement = refreshDailyEngagement();
   const [overviewResult, trendResult, contentResult, activityResult, amplitudeResult, paymentResult] = await Promise.allSettled([
@@ -752,7 +782,8 @@ async function refreshAddendumData() {
     propertyActivityApi(),
     amplitudeApi(),
     paymentSummaryApi(),
-    dailyEngagement
+    dailyEngagement,
+    refreshCityRoleLogins(),
   ]);
   if (overviewResult.status === 'fulfilled') {
     qs('#subscriptionError').hidden = true;

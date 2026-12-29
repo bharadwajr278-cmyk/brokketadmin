@@ -261,6 +261,14 @@
             <div class="city-pagination" aria-label="City table pagination"><button id="cityPrev" type="button">Previous</button><span id="cityPage">Page 1 of 1</span><button id="cityNext" type="button">Next</button></div>
             <p class="geo-data-note" id="geoDataNote"></p>
           </article>
+          <article class="panel engagement-panel" id="cityRoleLogins" aria-labelledby="cityRoleLoginTitle">
+            <header class="engagement-header">
+              <h3 id="cityRoleLoginTitle">Logins by role and city</h3>
+              <span id="cityRoleLoginRange"></span>
+            </header>
+            <div id="cityRoleLoginRows">Loading successful logins…</div>
+            <p class="engagement-note">Total includes all successful logins. The role columns show Broker, Builder and Developer logins.</p>
+          </article>
         </section>
 
         <section id="daily-reports" class="section-block">
@@ -296,6 +304,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="publishing-breakdown.js"></script>
   <script src="city-engagement.js"></script>
-  <script src="app.js?v=city-engagement"></script>
+  <script src="app.js?v=city-engagement-role-logins"></script>
 </body>
 </html>
