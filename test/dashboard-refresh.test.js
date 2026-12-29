@@ -21,7 +21,7 @@ test('dashboard keeps valid KPI counts when CRM fails', async () => {
     body: { classList: { contains: () => true } },
   };
   const window = { addEventListener() {}, location: { hash: '' }, matchMedia: () => ({ matches: true }) };
-  const context = vm.createContext({ document, window, URLSearchParams, AbortSignal, clearTimeout() {}, setTimeout() {} });
+  const context = vm.createContext({ document, window, URLSearchParams, AbortSignal, cityEngagementRows: require('../city-engagement'), clearTimeout() {}, setTimeout() {} });
   const source = fs.readFileSync(require.resolve('../app.js'), 'utf8');
   vm.runInContext(source.slice(0, source.lastIndexOf('\nstartDashboard().catch')), context);
   await vm.runInContext(`

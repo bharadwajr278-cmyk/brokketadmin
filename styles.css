@@ -2446,6 +2446,25 @@ footer {
   }
 }
 
+.engagement-panel { margin-top: 18px; min-width: 0; }
+.engagement-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.engagement-header h3 { margin: 0; font-size: clamp(1.2rem, 2vw, 1.55rem); }
+.engagement-header span { padding: 6px 10px; border-radius: 100px; background: #edf2ea; font-size: .8rem; color: #465c52; }
+.engagement-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.engagement-section h4 { margin: 0 0 12px; font-size: 1.05rem; }
+.engagement-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.engagement-metrics > div { display: grid; gap: 4px; min-width: 0; padding: clamp(7px, 1.5vw, 14px); border-radius: 12px; background: #f2f6ef; }
+.engagement-metrics span, .engagement-note { color: #465c52; font-size: .82rem; }
+.engagement-metrics strong { font-size: clamp(.86rem, 2.5vw, 1.65rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.engagement-table-wrap { margin-top: 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.engagement-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.engagement-table caption { text-align: left; background: #edf2ea; padding: 9px 12px; font-weight: 700; }
+.engagement-table th, .engagement-table td { padding: 9px clamp(6px, 1.5vw, 12px); text-align: left; }
+.engagement-table th { color: #465c52; background: #f6f8f4; }
+.engagement-table td { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.engagement-table .engagement-number { text-align: right; font-variant-numeric: tabular-nums; }
+.engagement-table .engagement-total { font-weight: 700; background: #edf6e0; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .sidebar,

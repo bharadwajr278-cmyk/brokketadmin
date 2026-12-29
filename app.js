@@ -707,33 +707,38 @@ async function loadRoster() {
 
 async function refreshDailyEngagement() {
   const date = istToday();
+  qs('#dailyEngagementDate').textContent = `${formatDate(date)} · IST`;
   const filters = { fromDate: date, toDate: date };
-  const table = (headers, rows) => rows.length
-    ? '<div style="overflow-x:auto"><table><thead><tr>' + headers.map(value => '<th scope="col">' + escapeHtml(value) + '</th>').join('') +
-      '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(value => '<td>' + escapeHtml(value) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
-    : '<p>No activity recorded.</p>';
+  const table = (title, headers, rows, totalRow = false) => rows.length
+    ? `<div class="engagement-table-wrap"><table class="engagement-table"><caption>${escapeHtml(title)}</caption><thead><tr>` +
+      headers.map(header => `<th scope="col">${escapeHtml(header)}</th>`).join('') + '</tr></thead><tbody>' +
+      rows.map((row, index) => `<tr${totalRow && index === 0 ? ' class="engagement-total"' : ''}>` +
+        row.map(value => `<td${typeof value === 'number' ? ' class="engagement-number"' : ''}>${escapeHtml(typeof value === 'number' ? fmt(value) : value)}</td>`).join('') +
+        '</tr>').join('') + '</tbody></table></div>'
+    : `<p class="engagement-note">No activity recorded for ${escapeHtml(title.toLowerCase())}.</p>`;
+  const metrics = items => '<div class="engagement-metrics">' + items.map(([label, value]) =>
+    `<div><span>${escapeHtml(label)}</span><strong>${metricText(metricNumber(value))}</strong></div>`).join('') + '</div>';
   const sections = [
-    ['#dailyCityEngagement', 'Likes and comments by user city', '/engagement/by-city', { ...filters, period: 'custom', cityBasis: 'user' }, data =>
-      '<p>' + fmt(data.totalLikes) + ' likes · ' + fmt(data.totalComments) + ' comments</p>' +
-      table(['City', 'Likes', 'Comments', 'Total'], [
+    ['#dailyCityEngagement', 'Likes and comments', '/engagement/by-city', { ...filters, period: 'custom', cityBasis: 'user' }, data =>
+      metrics([['Likes', data.totalLikes], ['Comments', data.totalComments], ['Interactions', data.totalEngagement]]) +
+      table('Engagement by user city', ['City', 'Likes', 'Comments', 'Total'], [
         ['All cities', data.totalLikes, data.totalComments, data.totalEngagement],
-        ...data.cities.map(city => [city.cityName, city.likes, city.comments, city.total]),
-      ])],
-    ['#dailyClipActivity', 'Posts by city and author', '/content/clips-blinks', filters, data => {
+        ...cityEngagementRows(data, date, date).map(city => [city.cityName, city.likes, city.comments, city.total]),
+      ], true)],
+    ['#dailyClipActivity', 'Clips and Blinks', '/content/clips-blinks', filters, data => {
       const breakdown = publishingBreakdown(data);
-      return '<p>' + fmt(data.clipsPosted) + ' Clips · ' + fmt(data.blinksPosted) + ' Blinks · ' + fmt(data.totalPosted) + ' total</p>' +
-        (breakdown ? table(['Post city', 'Clips', 'Blinks'], breakdown.cities) +
-          table(['Type', 'Post city', 'Author', 'Posts'], breakdown.authors) : '<p>City and author breakdown unavailable.</p>') +
-        '<p>Feed and Deal publishing by city and author is unavailable from the documented APIs.</p>';
+      return metrics([['Clips', data.clipsPosted], ['Blinks', data.blinksPosted], ['Original posts', data.totalPosted]]) +
+        (breakdown ? table('Posts by city', ['Post city', 'Clips', 'Blinks'], breakdown.cities) +
+          table('Posts by author and city', ['Type', 'Post city', 'Author', 'Posts'], breakdown.authors) : '<p class="engagement-note">City and author breakdown unavailable.</p>');
     }],
   ];
   await Promise.all(sections.map(async ([selector, title, route, query, renderSection]) => {
-    const heading = '<h4>' + title + ' · ' + date + ' IST</h4>';
+    const heading = '<h4>' + title + '</h4>';
     try {
       const data = await api(route, query, { city: false });
       qs(selector).innerHTML = heading + renderSection(data);
     } catch {
-      qs(selector).innerHTML = heading + '<p>Unavailable from the source API.</p>';
+      qs(selector).innerHTML = heading + '<p class="engagement-note">Unavailable from the source API.</p>';
     }
   }));
 }
@@ -922,6 +927,7 @@ async function refresh() {
       document.querySelectorAll('.segmented button').forEach(button=>button.classList.toggle('active',button.dataset.group==='month'));
     }
     const filters = { groupBy: state.groupBy };
+    const market = qs('#citySelect').value;
     const requests = {
       overview: ['overview totals', api('/overview')],
       members: ['CRM registration counts', memberSummaryApi(true)],
@@ -935,7 +941,10 @@ async function refresh() {
       userCities: ['registration cities', api('/users/by-city')],
       loginCities: ['login cities', api('/logins/by-city')],
       listingCities: ['listing cities', api('/listings/by-city')],
-      likeCities: ['like cities', api('/likes/by-city')],
+      likeCities: ['like cities', api('/engagement/by-city', { period: 'custom', cityBasis: 'user', ...range }, { city: false })
+        .then(data => cityEngagementRows(data, range.fromDate, range.toDate)
+          .filter(city => !market || normalizeCityCode(city.cityCode) === market)
+          .map(city => ({ ...city, count: city.likes })))],
     };
     const listingTypes = ['Sale', 'Rent', 'Mandate', 'Requirement'];
     for (const type of listingTypes) {

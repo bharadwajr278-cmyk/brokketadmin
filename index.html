@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="assets/brokket-app-icon.png?v=20261010-33" />
   <link rel="apple-touch-icon" href="assets/brokket-app-icon.png?v=20261010-33" />
-  <link rel="stylesheet" href="styles.css?v=20261010-35" />
+  <link rel="stylesheet" href="styles.css?v=city-engagement" />
 </head>
 <body class="auth-pending">
   <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle">
@@ -241,10 +241,13 @@
             <article class="content-kpi"><span class="metric-icon">◎</span><div><small>Unique creators</small><strong id="contentCreators">—</strong><p>Distinct publishers</p></div></article>
           </div>
           <p class="scope-note" id="contentScopeNote"></p>
-          <article class="panel" id="dailyEngagement" aria-live="polite">
-            <h3>Daily engagement and publishing</h3>
-            <div id="dailyCityEngagement">Loading city engagement…</div>
-            <div id="dailyClipActivity">Loading Clips and Blinks…</div>
+          <article class="panel engagement-panel" id="dailyEngagement" aria-labelledby="dailyEngagementTitle">
+            <header class="engagement-header">
+              <h3 id="dailyEngagementTitle">Daily engagement and publishing</h3>
+              <span id="dailyEngagementDate"></span>
+            </header>
+            <div class="engagement-section" id="dailyCityEngagement">Loading city engagement…</div>
+            <div class="engagement-section" id="dailyClipActivity">Loading Clips and Blinks…</div>
           </article>
         </section>
 
@@ -252,7 +255,7 @@
           <div class="section-heading"><div><p class="eyebrow">08 · GEOGRAPHY</p><h2>Market performance</h2></div><p class="section-note">Available city-attributed data only</p></div>
           <article class="panel geography-panel">
             <div class="city-table" role="table" aria-label="City performance">
-              <div class="city-row city-head" role="row"><span>Market</span><span>New users</span><span>Logins</span><span>Listings</span><span>Deal-card likes</span><span>Relative index</span></div>
+              <div class="city-row city-head" role="row"><span>Market</span><span>New users</span><span>Logins</span><span>Listings</span><span>Likes by user city</span><span>Relative index</span></div>
               <div id="cityRows"></div>
             </div>
             <div class="city-pagination" aria-label="City table pagination"><button id="cityPrev" type="button">Previous</button><span id="cityPage">Page 1 of 1</span><button id="cityNext" type="button">Next</button></div>
@@ -292,6 +295,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="publishing-breakdown.js"></script>
-  <script src="app.js?v=independent-dashboard-metrics"></script>
+  <script src="city-engagement.js"></script>
+  <script src="app.js?v=city-engagement"></script>
 </body>
 </html>
