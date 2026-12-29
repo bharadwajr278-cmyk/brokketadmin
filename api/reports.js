@@ -31,14 +31,10 @@ module.exports = async function handler(request, response) {
     if (request.method === 'POST') {
       const input = body(request);
       if (input.action === 'settings') return response.status(200).json({ success: true, data: await store.saveSettings(input) });
-      if (input.action === 'generate' || input.action === 'resend-city-report') {
+      if (input.action === 'generate') {
         const date = String(input.date || istToday());
         if (!DATE_PATTERN.test(date) || date > istToday()) return response.status(400).json({ success: false, message: 'Choose a valid reporting date that is not in the future.' });
-        const resend = input.action === 'resend-city-report';
-        const report = await runDailyReport({
-          request, date, scheduled: false, email: resend || input.email !== false,
-          resendRevision: resend ? 'daily-city-snapshot-v1' : undefined,
-        });
+        const report = await runDailyReport({ request, date, scheduled: false, email: input.email !== false });
         return response.status(200).json({ success: true, data: report });
       }
       return response.status(400).json({ success: false, message: 'Unknown report action.' });

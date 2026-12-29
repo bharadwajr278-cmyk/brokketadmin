@@ -107,7 +107,7 @@ async function reportsApi(method = 'GET', payload) {
     method, cache: 'no-store', credentials: 'same-origin',
     headers: payload ? { 'Content-Type': 'application/json' } : undefined,
     body: payload ? JSON.stringify(payload) : undefined,
-    signal: AbortSignal.timeout(method === 'POST' && ['generate', 'resend-city-report'].includes(payload?.action) ? 290000 : 20000),
+    signal: AbortSignal.timeout(method === 'POST' && payload?.action === 'generate' ? 290000 : 20000),
   });
   const body = await response.json().catch(() => null);
   if (response.status === 401) lockDashboard('Your session expired. Please sign in again.');
@@ -182,18 +182,17 @@ async function saveReportSettings() {
   button.disabled = false;
 }
 
-async function generateDailyReport(resend = false) {
-  const button = qs(resend ? '#resendCityReport' : '#generateReport');
-  const buttons = [qs('#generateReport'), qs('#resendCityReport')];
-  buttons.forEach(item => { item.disabled = true; });
-  button.textContent = resend ? 'Resending…' : 'Generating…';
+async function generateDailyReport() {
+  const button = qs('#generateReport');
+  button.disabled = true;
+  button.textContent = 'Generating…';
   qs('#reportFeedback').classList.remove('error'); qs('#reportFeedback').textContent = 'Collecting APIs, validating metrics, rendering PDF and recording delivery status…';
   try {
     const reportDate = qs('#reportDate').value;
     if (!reportDate) throw new Error('Choose a reporting date.');
     if (reportDate > istToday()) throw new Error('The reporting date cannot be in the future.');
     await reportsApi('POST', { action: 'settings', recipients: reportRecipients(), sendEmail: qs('#reportSendEmail').checked });
-    const report = await reportsApi('POST', { action: resend ? 'resend-city-report' : 'generate', date: reportDate, email: qs('#reportSendEmail').checked });
+    const report = await reportsApi('POST', { action: 'generate', date: reportDate, email: qs('#reportSendEmail').checked });
     qs('#reportFeedback').textContent = report.status === 'sent-to-mail-server'
       ? 'Report generated, archived and accepted by the mail server. Inbox delivery is not confirmed.' +
         (report.sourceErrors?.length ? ' Unavailable data sources are listed in the PDF.' : '')
@@ -202,8 +201,8 @@ async function generateDailyReport(resend = false) {
         : `Report generated with status: ${report.status}. ${report.delivery?.message || ''}`;
     await loadReports();
   } catch (error) { qs('#reportFeedback').classList.add('error'); qs('#reportFeedback').textContent = error.message; }
-  buttons.forEach(item => { item.disabled = false; });
-  button.textContent = resend ? 'Resend updated PDF' : 'Generate report';
+  button.disabled = false;
+  button.textContent = 'Generate report';
 }
 
 async function propertyActivityApi() {
@@ -1011,8 +1010,7 @@ qs('#rosterNext').addEventListener('click', () => { state.rosterPage += 1; loadR
 qs('#cityPrev').addEventListener('click', () => { if (state.cityPage > 0) { state.cityPage -= 1; renderCities(state.data?.cities || []); } });
 qs('#cityNext').addEventListener('click', () => { const total = state.data?.cities?.length || 0; if ((state.cityPage + 1) * state.cityPageSize < total) { state.cityPage += 1; renderCities(state.data.cities); } });
 qs('#saveReportSettings').addEventListener('click', saveReportSettings);
-qs('#generateReport').addEventListener('click', () => generateDailyReport());
-qs('#resendCityReport').addEventListener('click', () => generateDailyReport(true));
+qs('#generateReport').addEventListener('click', generateDailyReport);
 qs('#refreshReports').addEventListener('click', () => loadReports().catch(showReportLoadError));
 qs('#refreshBtn').addEventListener('click',refresh);
 qs('#scopeInfo').addEventListener('click',e=>e.currentTarget.setAttribute('aria-expanded',e.currentTarget.getAttribute('aria-expanded')!=='true'));
