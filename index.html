@@ -289,6 +289,7 @@
               <label class="report-field"><span>Reporting date</span><input id="reportDate" type="date" /><small id="reportDateHelp">Today and earlier dates are valid.</small></label>
               <label class="report-field"><span>Recipient emails</span><textarea id="reportRecipients" rows="3" placeholder="name@example.com"></textarea><small>Use one email per line or separate addresses with commas.</small></label>
               <label class="report-email-toggle"><input id="reportSendEmail" type="checkbox" checked /><span>Email the PDF after generation</span></label>
+              <label class="report-email-toggle"><input id="updatedRoleReport" type="checkbox" /><span>Resend updated role-wise PDF once</span></label>
               <div class="report-actions"><button id="saveReportSettings" type="button">Save recipients</button><button class="primary-report-action" id="generateReport" type="button">Generate report</button></div>
               <p class="report-feedback" id="reportFeedback" role="status" aria-live="polite"></p>
             </article>
@@ -310,6 +311,6 @@
   <script src="publishing-breakdown.js"></script>
   <script src="city-engagement.js"></script>
   <script src="city-role-logins.js"></script>
-  <script src="app.js?v=daily-role-logins"></script>
+  <script src="app.js?v=daily-role-resend"></script>
 </body>
 </html>

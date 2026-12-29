@@ -198,7 +198,9 @@ async function generateDailyReport() {
     if (!reportDate) throw new Error('Choose a reporting date.');
     if (reportDate > istToday()) throw new Error('The reporting date cannot be in the future.');
     await reportsApi('POST', { action: 'settings', recipients: reportRecipients(), sendEmail: qs('#reportSendEmail').checked });
-    const report = await reportsApi('POST', { action: 'generate', date: reportDate, email: qs('#reportSendEmail').checked });
+    const email = qs('#reportSendEmail').checked;
+    const updatedRoleReport = email && qs('#updatedRoleReport').checked;
+    const report = await reportsApi('POST', { action: 'generate', date: reportDate, email, updatedRoleReport });
     qs('#reportFeedback').textContent = report.status === 'sent-to-mail-server'
       ? 'Report generated, archived and accepted by the mail server. Inbox delivery is not confirmed.' +
         (report.sourceErrors?.length ? ' Unavailable data sources are listed in the PDF.' : '')

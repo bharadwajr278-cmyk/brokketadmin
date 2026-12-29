@@ -34,7 +34,8 @@ module.exports = async function handler(request, response) {
       if (input.action === 'generate') {
         const date = String(input.date || istToday());
         if (!DATE_PATTERN.test(date) || date > istToday()) return response.status(400).json({ success: false, message: 'Choose a valid reporting date that is not in the future.' });
-        const report = await runDailyReport({ request, date, scheduled: false, email: input.email !== false });
+        const revision = input.updatedRoleReport === true ? 'daily-role-logins-v1' : undefined;
+        const report = await runDailyReport({ request, date, scheduled: false, email: input.email !== false, revision });
         return response.status(200).json({ success: true, data: report });
       }
       return response.status(400).json({ success: false, message: 'Unknown report action.' });
