@@ -746,31 +746,52 @@ async function refreshDailyEngagement() {
   }));
 }
 
+async function fetchCityRoleLogins(fromDate, toDate, market) {
+  const data = await api('/city-stats/logins', { period: 'custom', fromDate, toDate, ...(market ? { cityCode: market } : {}) }, { city: false });
+  if (data?.fromDate !== fromDate || data?.toDate !== toDate || !data.total ||
+      !Array.isArray(data.mainCities) || !Array.isArray(data.otherCities)) {
+    throw new Error('Login breakdown returned an unexpected range.');
+  }
+  return data;
+}
+
+function showCityRoleLogins(container, data, market, daily) {
+  const cities = [...data.mainCities, ...data.otherCities];
+  const selected = [data.selectedCity, ...cities].find(row => row && normalizeCityCode(row.cityCode) === market);
+  const source = market ? (selected ? [selected] : []) : [data.total, ...cities];
+  const rows = source.map(row => {
+    const { counts, total } = cityRoleCounts(row);
+    return [row.cityName || 'Unknown city', (daily ? total : metricNumber(row.logins)) ?? 'Unavailable',
+      ...counts.map(count => count ?? 'Unavailable')];
+  });
+  container.innerHTML = engagementTable(daily ? 'Today’s successful logins' : 'Successful logins in selected period',
+    ['City', daily ? 'Three-role total' : 'Total logins', 'Broker', 'Builder', 'Developer'], rows, !market);
+}
+
 async function refreshCityRoleLogins() {
   const { fromDate, toDate } = dateRange();
+  const today = istToday();
   const market = qs('#citySelect').value;
-  const container = qs('#cityRoleLoginRows');
+  const dailyContainer = qs('#cityDailyRoleLoginRows');
+  const periodContainer = qs('#cityRoleLoginRows');
+  const sameDay = fromDate === today && toDate === today;
   const range = fromDate === toDate ? formatDate(fromDate) : `${formatDate(fromDate)} – ${formatDate(toDate)}`;
+  qs('#cityDailyRoleLoginDate').textContent = `${formatDate(today)} · IST`;
   qs('#cityRoleLoginRange').textContent = `${range} · IST`;
-  container.textContent = 'Loading successful logins…';
-  try {
-    const data = await api('/city-stats/logins', { period: 'custom', fromDate, toDate });
-    if (data?.fromDate !== fromDate || data?.toDate !== toDate || !data.total ||
-        !Array.isArray(data.mainCities) || !Array.isArray(data.otherCities)) {
-      throw new Error('Login breakdown returned an unexpected range.');
+  qs('#cityRoleLoginPeriod').hidden = sameDay;
+  dailyContainer.textContent = 'Loading today’s successful logins…';
+  periodContainer.textContent = 'Loading successful logins…';
+  const dailyRequest = fetchCityRoleLogins(today, today, market);
+  const periodRequest = sameDay ? null : fetchCityRoleLogins(fromDate, toDate, market);
+  const renderResult = async (request, container, daily) => {
+    try {
+      showCityRoleLogins(container, await request, market, daily);
+    } catch {
+      container.textContent = 'City-wise login breakdown unavailable.';
     }
-    const cities = [...data.mainCities, ...data.otherCities];
-    const selected = [data.selectedCity, ...cities].find(row => row && normalizeCityCode(row.cityCode) === market);
-    const source = market ? (selected ? [selected] : []) : [data.total, ...cities];
-    const rows = source.map(row => [
-      row.cityName || 'Unknown city', metricNumber(row.logins) ?? 'Unavailable',
-      ...['BROKER', 'BUILDER', 'DEVELOPER'].map(role =>
-        metricNumber(row.byUserType?.find(item => item.userType === role)?.logins) ?? 'Unavailable'),
-    ]);
-    container.innerHTML = engagementTable('Successful login counts', ['City', 'Total logins', 'Broker', 'Builder', 'Developer'], rows, !market);
-  } catch {
-    container.textContent = 'City-wise login breakdown unavailable.';
-  }
+  };
+  await Promise.all([renderResult(dailyRequest, dailyContainer, true),
+    periodRequest && renderResult(periodRequest, periodContainer, false)]);
 }
 
 async function refreshAddendumData() {
