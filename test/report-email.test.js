@@ -137,4 +137,8 @@ test('delivery claim prevents a retry from sending the same report twice', async
   assert.equal(first.status, 'sent-to-mail-server');
   assert.equal(second.status, 'duplicate-prevented');
   assert.equal(sends, 1);
+  const updated = { ...shared, resendRevision: 'daily-city-snapshot-v1' };
+  assert.equal((await sendDailyReport(updated)).status, 'sent-to-mail-server');
+  assert.equal((await sendDailyReport(updated)).status, 'duplicate-prevented');
+  assert.equal(sends, 2);
 });
