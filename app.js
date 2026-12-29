@@ -195,7 +195,8 @@ async function generateDailyReport(resend = false) {
     await reportsApi('POST', { action: 'settings', recipients: reportRecipients(), sendEmail: qs('#reportSendEmail').checked });
     const report = await reportsApi('POST', { action: resend ? 'resend-city-report' : 'generate', date: reportDate, email: qs('#reportSendEmail').checked });
     qs('#reportFeedback').textContent = report.status === 'sent-to-mail-server'
-      ? 'Report generated, archived and accepted by the mail server. Inbox delivery is not confirmed.'
+      ? 'Report generated, archived and accepted by the mail server. Inbox delivery is not confirmed.' +
+        (report.sourceErrors?.length ? ' Unavailable data sources are listed in the PDF.' : '')
       : report.status === 'duplicate-prevented'
         ? 'Report generated and archived. A duplicate email was prevented.'
         : `Report generated with status: ${report.status}. ${report.delivery?.message || ''}`;
