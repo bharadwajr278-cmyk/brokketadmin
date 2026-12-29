@@ -1,5 +1,5 @@
 const { getSession } = require('../lib/auth');
-const { normalizeMemberSummary, registrationPeriods } = require('../lib/member-summary');
+const { normalizeMemberSummary, registrationPeriods, unwrapMemberPayload } = require('../lib/member-summary');
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -49,6 +49,7 @@ module.exports = async function handler(request, response) {
   const toDate = String(request.query.toDate || '');
   const groupBy = String(request.query.groupBy || 'day');
   const cityCode = String(request.query.cityCode || '').trim();
+  const summaryOnly = request.query.summaryOnly === '1';
   if (!DATE_PATTERN.test(fromDate) || !DATE_PATTERN.test(toDate) || fromDate > toDate ||
       !['day', 'month'].includes(groupBy) || (cityCode && !/^[a-z0-9_-]{1,80}$/i.test(cityCode))) {
     return response.status(400).json({ success: false, message: 'Invalid member date range.' });
@@ -70,10 +71,18 @@ module.exports = async function handler(request, response) {
       const payload = await upstream.json().catch(() => null);
       if (upstream.status === 401) throw Object.assign(new Error('Your backend session expired. Please sign in again.'), { status: 401 });
       const code = payload?.code;
-      if (!upstream.ok || (code !== undefined && !['200', '1000'].includes(String(code)))) {
-        throw Object.assign(new Error(payload?.message || `Member request failed (${upstream.status})`), { status: upstream.status || 502 });
+      const data = unwrapMemberPayload(payload);
+      const validCount = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') &&
+        Number.isSafeInteger(Number(value)) && Number(value) >= 0;
+      if (!upstream.ok || (code !== undefined && !['200', '1000'].includes(String(code))) ||
+          !validCount(data?.totalMembers) || !validCount(data?.activeMembers ?? data?.filteredMembers ?? data?.totalElements)) {
+        throw Object.assign(new Error('CRM member counts are unavailable.'), { status: upstream.ok ? 502 : upstream.status });
       }
       return normalizeMemberSummary(payload);
+    }
+    if (summaryOnly) {
+      const { totalMembers, filteredMembers } = await fetchSummary(fromDate, toDate);
+      return response.status(200).json({ success: true, data: { totalMembers, filteredMembers } });
     }
     const periods = registrationPeriods(fromDate, toDate, groupBy);
     if (periods.length > MAX_TREND_POINTS) throw Object.assign(new Error('Select Month view for date ranges longer than 100 days.'), { status: 400 });

@@ -6,6 +6,8 @@ const MARKET_CITIES = [
   { code: 'noida', name: 'Noida' }
 ];
 const fmt = n => new Intl.NumberFormat('en-IN').format(n ?? 0);
+const metricNumber = value => (typeof value === 'number' || typeof value === 'string' && value.trim()) && Number.isFinite(Number(value)) ? Number(value) : null;
+const metricText = value => value == null ? 'Unavailable' : fmt(value);
 const money = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n ?? 0);
 const crore = n => `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format((Number(n) || 0) / 10000000)} Cr`;
 const qs = s => document.querySelector(s);
@@ -13,17 +15,21 @@ const countUpAnimations = new WeakMap();
 
 function setCountUp(target, value, formatter = number => fmt(Math.round(number))) {
   const element = typeof target === 'string' ? qs(target) : target;
-  const end = Number(value);
-  if (!element || !Number.isFinite(end)) {
-    if (element) element.textContent = '—';
+  if (!element) return;
+  const activeFrame = countUpAnimations.get(element);
+  if (activeFrame) cancelAnimationFrame(activeFrame);
+  const end = metricNumber(value);
+  if (end === null) {
+    countUpAnimations.delete(element);
+    delete element.dataset.countValue;
+    element.classList.remove('counting');
+    element.textContent = 'Unavailable';
     return;
   }
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const stored = Number(element.dataset.countValue);
   const start = element.dataset.countValue === undefined || !Number.isFinite(stored) ? 0 : stored;
   element.dataset.countValue = String(end);
-  const activeFrame = countUpAnimations.get(element);
-  if (activeFrame) cancelAnimationFrame(activeFrame);
   if (reducedMotion || start === end) {
     element.textContent = formatter(end);
     element.classList.remove('counting');
@@ -87,7 +93,7 @@ async function api(path, extra = {}, options = {}) {
   const query = params(extra, options);
   query.set('route', path.replace(/^\/+/, ''));
   const response = await fetch(`${API}?${query}`, {
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(22000),
     cache: 'no-store'
   });
   const body = await response.json().catch(() => null);
@@ -218,8 +224,8 @@ async function propertyActivityApi() {
   return body.data;
 }
 
-async function memberSummaryApi() {
-  const query = params({ groupBy: state.groupBy });
+async function memberSummaryApi(summaryOnly = false, query = params({ groupBy: state.groupBy })) {
+  if (summaryOnly) query.set('summaryOnly', '1');
   const response = await fetch(`/api/members?${query}`, {
     signal: AbortSignal.timeout(60000), cache: 'no-store', credentials: 'same-origin'
   });
@@ -415,14 +421,21 @@ function bucketLabel(label) {
 
 function chart(svgId, aRows = [], bRows = null, compact = false) {
   const svg = qs(svgId), h = compact ? 180 : 260, w = 760, p = 30;
-  if (!aRows.length && (!bRows || !bRows.length)) {
-    svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" class="axis-label">No activity in this range</text>';
+  if (!aRows?.length && !bRows?.length) {
+    svg.textContent = '';
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', '50%');
+    label.setAttribute('y', '50%');
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('class', 'axis-label');
+    label.textContent = aRows === null || !compact && bRows === null ? 'Trend unavailable' : 'No activity in this range';
+    svg.append(label);
     return;
   }
   const domain = rangeBuckets();
   const values = rows => normalizeTemporalRows(rows, 'count', domain).map(row => row.count);
-  const a = values(aRows), b = bRows ? values(bRows) : null;
-  const all = b ? [...a, ...b] : a;
+  const a = aRows ? values(aRows) : null, b = bRows ? values(bRows) : null;
+  const all = [...(a || []), ...(b || [])];
   const max = Math.max(1, ...all) * 1.12;
   const pts = vals => vals.map((v, i) => [pointX(i, vals.length, p, w - p), h - p - (v / max) * (h - p * 2)]);
   const path = vals => pts(vals).map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ');
@@ -435,8 +448,9 @@ function chart(svgId, aRows = [], bRows = null, compact = false) {
     const labelY = Math.max(12, Math.min(h - 10, y + offset));
     return `<g><circle class="chart-point ${series}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4"><title>${bucketLabel(domain[i])} · ${name}: ${fmt(vals[i])}</title></circle>${showCounts ? `<text class="chart-value ${series}" text-anchor="middle" x="${x.toFixed(1)}" y="${labelY.toFixed(1)}">${fmt(vals[i])}</text>` : ''}</g>`;
   }).join('');
-  const areaMarkup = a.length > 1 ? `<path class="${b?'area-a':'area-like'}" d="${area(a)}"/>` : '';
-  svg.innerHTML = `<defs><linearGradient id="limeFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8df2d" stop-opacity=".18"/><stop offset="1" stop-color="#a8df2d" stop-opacity="0"/></linearGradient><linearGradient id="violetFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b87ff" stop-opacity=".22"/><stop offset="1" stop-color="#9b87ff" stop-opacity="0"/></linearGradient></defs>${grids}${areaMarkup}<path class="${b?'line-a':'line-like'}" d="${path(a)}"/>${points(a,b?'registration':'like',b?'Registered users':'Likes',-10)}${b?`<path class="line-b" d="${path(b)}"/>${points(b,'login','Daily unique logins',16)}`:''}${labels}`;
+  const areaMarkup = a?.length > 1 ? `<path class="${compact ? 'area-like' : 'area-a'}" d="${area(a)}"/>` : '';
+  const firstSeries = a ? `<path class="${compact ? 'line-like' : 'line-a'}" d="${path(a)}"/>${points(a,compact ? 'like' : 'registration',compact ? 'Likes' : 'Registered users',-10)}` : '';
+  svg.innerHTML = `<defs><linearGradient id="limeFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8df2d" stop-opacity=".18"/><stop offset="1" stop-color="#a8df2d" stop-opacity="0"/></linearGradient><linearGradient id="violetFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b87ff" stop-opacity=".22"/><stop offset="1" stop-color="#9b87ff" stop-opacity="0"/></linearGradient></defs>${grids}${areaMarkup}${firstSeries}${b?`<path class="line-b" d="${path(b)}"/>${points(b,'login','Daily unique logins',16)}`:''}${labels}`;
 }
 
 function renderRevenueChart(points = []) {
@@ -788,13 +802,22 @@ async function refreshAddendumData() {
 }
 function renderBars(rows = []) {
   const el = qs('#listingBars');
-  if (!rows.length) { el.innerHTML = '<p class="section-note">No activity in this range</p>'; return; }
+  if (!rows?.length) { el.textContent = rows === null ? 'Listing trend unavailable' : 'No activity in this range'; return; }
   const recent = normalizeTemporalRows(rows).slice(-10);
   const values = recent.map(row => Number(row.count) || 0);
   const max = Math.max(1, ...values);
   el.innerHTML = recent.map((row,i) => `<div class="bar-unit" data-day="${bucketLabel(row.label)}"><span style="height:${values[i] ? Math.max(3,values[i]/max*100) : 0}%" title="${bucketLabel(row.label)} · ${fmt(values[i])} listings"></span></div>`).join('');
 }
-function renderMix(obj = {}, expectedTotal = 0) {
+function renderMix(obj, expectedTotal, complete) {
+  const donut = qs('#supplyDonut');
+  donut.style.background = '';
+  donut.innerHTML = '<div><strong>—</strong></div>';
+  if (!complete) {
+    setCountUp('#mixTotal', expectedTotal);
+    qs('#mixLegend').textContent = '';
+    qs('#supplyDataNote').textContent = 'Transaction-type breakdown unavailable.';
+    return;
+  }
   const total = Object.values(obj).reduce((a,b) => a+b, 0), colors = ['#a8df2d','#64a8ff','#9b87ff','#ffad5b','#a6b0ac'];
   if (!total) { setCountUp('#mixTotal', expectedTotal); qs('#mixLegend').innerHTML=''; qs('#supplyDataNote').textContent='No classified listing activity in this range.'; return; }
   let acc = 0;
@@ -810,17 +833,17 @@ function renderMix(obj = {}, expectedTotal = 0) {
     : 'Transaction-type totals reconcile to the listing headline.';
 }
 function renderContributors(items = []) {
-  qs('#leaderboard').innerHTML = items.length ? items.slice(0,5).map((x,i) => {
+  qs('#leaderboard').innerHTML = items?.length ? items.slice(0,5).map((x,i) => {
     const name=x.fullName||'Unnamed contributor', initials=name.split(' ').map(s=>s[0]).slice(0,2).join('');
     return `<li><span class="rank">0${i+1}</span><span class="avatar">${initials}</span><span><strong>${name}</strong><small>•••• ${String(x.username||'').slice(-4)}</small></span><span class="contrib-count">${fmt(x.count)}</span></li>`;
-  }).join('') : '<li>No contributors in this range</li>';
+  }).join('') : items === null ? '<li>Contributors unavailable</li>' : '<li>No contributors in this range</li>';
 }
 function renderCities(items = []) {
   const totalPages = Math.max(1, Math.ceil(items.length / state.cityPageSize));
   state.cityPage = Math.min(Math.max(0, state.cityPage), totalPages - 1);
   const start = state.cityPage * state.cityPageSize;
   const visibleItems = items.slice(start, start + state.cityPageSize);
-  qs('#cityRows').innerHTML = visibleItems.length ? visibleItems.map(x => `<div class="city-row" role="row"><span class="city-name"><i class="city-code">${x.code}</i><span class="city-label">${x.name}</span></span><span>${fmt(x.users)}</span><span>${fmt(x.logins)}</span><span>${fmt(x.listings)}</span><span>${fmt(x.likes)}</span><span class="momentum"><i class="momentum-bar"><i style="width:${x.score}%"></i></i><b>${x.score}</b></span></div>`).join('') : '<div class="city-row">No city activity in this range</div>';
+  qs('#cityRows').innerHTML = visibleItems.length ? visibleItems.map(x => `<div class="city-row" role="row"><span class="city-name"><i class="city-code">${escapeHtml(x.code)}</i><span class="city-label">${escapeHtml(x.name)}</span></span><span>${metricText(x.users)}</span><span>${metricText(x.logins)}</span><span>${metricText(x.listings)}</span><span>${metricText(x.likes)}</span><span class="momentum"><i class="momentum-bar"><i style="width:${x.score ?? 0}%"></i></i><b>${metricText(x.score)}</b></span></div>`).join('') : `<div class="city-row">${state.data?.cityPartial ? 'City data unavailable' : 'No city activity in this range'}</div>`;
   qs('#cityPage').textContent = `Page ${state.cityPage + 1} of ${totalPages}`;
   qs('#cityPrev').disabled = state.cityPage === 0 || !items.length;
   qs('#cityNext').disabled = state.cityPage + 1 >= totalPages || !items.length;
@@ -833,19 +856,19 @@ function renderCities(items = []) {
     excluded.listings ? `${coverage(excluded.listings, totals.listings)} listings` : '',
     excluded.likes ? `${coverage(excluded.likes, totals.likes)} likes` : ''
   ].filter(Boolean) : [];
-  qs('#geoDataNote').textContent = parts.length
+  qs('#geoDataNote').textContent = state.data?.cityPartial ? 'Some city metrics are unavailable.' : parts.length
     ? `Data quality note: ${parts.join(', ')} without a valid city are excluded from this comparison.`
     : 'All records in this comparison have valid city information.';
 }
 function render() {
   const d=state.data,o=d.overview;
   [['#totalUsers',o.totalUsers],['#newUsers',o.newUsersInRange],['#activeUsers',d.uniqueActiveUsers],['#activeListings',o.totalActiveListings],['#newListings',o.newListingsInRange],['#newLikes',d.trackedLikesInRange],['#demandLikes',d.trackedLikesInRange],['#uniqueUsers',d.uniqueActiveUsers]].forEach(([id,v]) => setCountUp(id,v));
-  setCountUp('#registrationCount', d.registrations.reduce((total,point)=>total+(Number(point.count)||0),0));
-  setCountUp('#loginCount', d.logins.reduce((total,point)=>total+(Number(point.count)||0),0));
+  setCountUp('#registrationCount', o.newUsersInRange);
+  setCountUp('#loginCount', d.logins?.reduce((total,point)=>total+(Number(point.count)||0),0));
   chart('#trendChart',d.registrations,d.logins);
   chart('#likesChart',d.likes,null,true);
   renderBars(d.listings);
-  renderMix(d.listingOverview.byTransactionType, o.newListingsInRange);
+  renderMix(d.listingMix, o.newListingsInRange, d.mixComplete);
   if (Number(d.trackedListingsInRange)) setCountUp('#likesPerListing', Number(d.trackedLikesInRange) / Number(d.trackedListingsInRange), value => value.toFixed(2));
   else qs('#likesPerListing').textContent = 'N/A';
   qs('#likesScopeNote').textContent = d.likesScopeNote;
@@ -857,20 +880,22 @@ function render() {
   renderCities(d.cities);
 }
 
-function renderReconciliationAudit({ overview, memberSummary, loginOverview, registrationTrend, loginTrend, listingOverview, listingTrend, likeOverview, likeTrend }) {
+function renderReconciliationAudit({ memberSummary, loginOverview, registrationTrend, loginTrend, listingOverview, listingTrend, likeOverview, likeTrend, unavailable }) {
   const sum = rows => (rows || []).reduce((total, row) => total + (Number(row.count) || 0), 0);
   const issues = [];
-  if (Number(memberSummary.filteredMembers) !== sum(registrationTrend)) issues.push('CRM registered-user headline and graph differ');
-  if (!memberSummary.trendComplete) issues.push('CRM registration trend is incomplete');
-  if (Number(loginOverview.successfulLogins) !== sum(loginTrend)) issues.push('successful-login headline and graph differ');
-  if (!qs('#typeSelect').value && Number(listingOverview.newListingsInRange) !== sum(listingTrend)) issues.push('listing headline and graph differ');
-  if (Number(likeOverview.totalLikesInRange) !== sum(likeTrend)) issues.push('likes headline and graph differ');
+  if (memberSummary && registrationTrend && Number(memberSummary.filteredMembers) !== sum(registrationTrend)) issues.push('CRM registered-user headline and graph differ');
+  if (loginOverview && loginTrend && Number(loginOverview.successfulLogins) !== sum(loginTrend)) issues.push('successful-login headline and graph differ');
+  if (!qs('#typeSelect').value && listingOverview && listingTrend && Number(listingOverview.newListingsInRange) !== sum(listingTrend)) issues.push('listing headline and graph differ');
+  if (likeOverview && likeTrend && Number(likeOverview.totalLikesInRange) !== sum(likeTrend)) issues.push('likes headline and graph differ');
   const warning = qs('#dashboardAuditError');
-  warning.hidden = !issues.length;
-  warning.textContent = issues.length ? `Data reconciliation warning: ${issues.join('; ')}.` : '';
+  warning.hidden = !issues.length && !unavailable.length;
+  warning.textContent = [
+    unavailable.length ? `Temporarily unavailable: ${unavailable.join(', ')}. Use Refresh to retry.` : '',
+    issues.length ? `Data reconciliation warning: ${issues.join('; ')}.` : '',
+  ].filter(Boolean).join(' ');
 }
 function clearDashboard(message) {
-  ['#totalUsers','#newUsers','#activeUsers','#activeListings','#newListings','#newLikes','#demandLikes','#uniqueUsers','#growthRate','#successRate','#mixTotal','#registrationCount','#loginCount','#likesPerListing'].forEach(id => qs(id).textContent='—');
+  ['#totalUsers','#newUsers','#activeUsers','#activeListings','#newListings','#newLikes','#demandLikes','#uniqueUsers','#growthRate','#successRate','#mixTotal','#registrationCount','#loginCount','#likesPerListing'].forEach(id => setCountUp(id, null));
   ['#trendChart','#likesChart','#listingBars','#mixLegend','#leaderboard','#cityRows'].forEach(id => qs(id).innerHTML='');
   qs('#executiveInsight').textContent=message;
   qs('#dataMode').textContent='CONNECTION ERROR';
@@ -896,39 +921,109 @@ async function refresh() {
       state.groupBy='month';
       document.querySelectorAll('.segmented button').forEach(button=>button.classList.toggle('active',button.dataset.group==='month'));
     }
-    const [rawOverview,memberSummary,loginOverview,logins,listingOverview,listings,contributors,likeOverview,likes,userCities,loginCities,listingCities,likeCities,saleListings,rentListings,mandateListings,requirementListings] = await Promise.all([
-      api('/overview'),memberSummaryApi(),api('/logins/overview'),api('/logins/trend',{groupBy:state.groupBy}),api('/listings/overview'),api('/listings/trend',{groupBy:state.groupBy,transactionType:qs('#typeSelect').value}),api('/listings/top-contributors',{limit:5}),api('/likes/overview'),api('/likes/trend',{groupBy:state.groupBy}),api('/users/by-city'),api('/logins/by-city'),api('/listings/by-city'),api('/likes/by-city'),api('/listings/overview',{transactionType:'Sale'}),api('/listings/overview',{transactionType:'Rent'}),api('/listings/overview',{transactionType:'Mandate'}),api('/listings/overview',{transactionType:'Requirement'})
-    ]);
-    const overview={...rawOverview,totalUsers:Number(memberSummary.totalMembers)||Number(rawOverview.totalUsers)||0,newUsersInRange:Number(memberSummary.filteredMembers)||0};
-    const reg=memberSummary.trend||[];
-    const usersByCity=groupCityRows(userCities), loginsByCity=groupCityRows(loginCities), listingsByCity=groupCityRows(listingCities), likesByCity=groupCityRows(likeCities);
+    const filters = { groupBy: state.groupBy };
+    const requests = {
+      overview: ['overview totals', api('/overview')],
+      members: ['CRM registration counts', memberSummaryApi(true)],
+      loginOverview: ['login counts', api('/logins/overview')],
+      logins: ['login trend', api('/logins/trend', filters)],
+      listingOverview: ['listing counts', api('/listings/overview')],
+      listings: ['listing trend', api('/listings/trend', { ...filters, transactionType: qs('#typeSelect').value })],
+      contributors: ['top contributors', api('/listings/top-contributors', { limit: 5 })],
+      likeOverview: ['like counts', api('/likes/overview')],
+      likes: ['likes trend', api('/likes/trend', filters)],
+      userCities: ['registration cities', api('/users/by-city')],
+      loginCities: ['login cities', api('/logins/by-city')],
+      listingCities: ['listing cities', api('/listings/by-city')],
+      likeCities: ['like cities', api('/likes/by-city')],
+    };
+    const listingTypes = ['Sale', 'Rent', 'Mandate', 'Requirement'];
+    for (const type of listingTypes) {
+      requests[type] = [`${type} listings`, api('/listings/overview', { transactionType: type })];
+    }
+    const trendQuery = params(filters);
+    const entries = Object.entries(requests);
+    const results = await Promise.allSettled(entries.map(([, [, request]]) => request));
+    if (!document.body.classList.contains('authenticated')) return;
+    const unavailable = [];
+    const data = Object.fromEntries(entries.map(([key, [label]], index) => {
+      const result = results[index];
+      const value = result.status === 'fulfilled' ? result.value : null;
+      if (value == null) unavailable.push(label);
+      return [key, value ?? null];
+    }));
+    if (unavailable.length === entries.length) throw new Error('Dashboard metrics are temporarily unavailable. Use Refresh to retry.');
+    const { overview: rawOverview, members: memberSummary, loginOverview, logins, listingOverview, listings, contributors, likeOverview, likes, userCities, loginCities, listingCities, likeCities } = data;
+    const overview = {
+      totalUsers: metricNumber(memberSummary?.totalMembers) ?? metricNumber(rawOverview?.totalUsers),
+      newUsersInRange: metricNumber(memberSummary?.filteredMembers),
+      totalActiveListings: metricNumber(listingOverview?.totalActiveListings) ?? metricNumber(rawOverview?.totalActiveListings),
+      newListingsInRange: metricNumber(listingOverview?.newListingsInRange) ?? metricNumber(rawOverview?.newListingsInRange),
+    };
+    const usersByCity=groupCityRows(userCities ?? []), loginsByCity=groupCityRows(loginCities ?? []), listingsByCity=groupCityRows(listingCities ?? []), likesByCity=groupCityRows(likeCities ?? []);
     const uc=usersByCity.grouped, lc=loginsByCity.grouped, sc=listingsByCity.grouped, kc=likesByCity.grouped;
     const codes=[...new Set([...Object.keys(uc),...Object.keys(lc),...Object.keys(sc),...Object.keys(kc)])];
     const maxima={users:Math.max(1,...Object.values(uc).map(x=>x.count)),logins:Math.max(1,...Object.values(lc).map(x=>x.count)),listings:Math.max(1,...Object.values(sc).map(x=>x.count)),likes:Math.max(1,...Object.values(kc).map(x=>x.count))};
     mergeKnownCities(codes.map(code => { const source=uc[code]||lc[code]||sc[code]||kc[code]; return { cityCode: code, cityName: source.name }; }));
-    const cityRows=codes.map(code=>{const source=uc[code]||lc[code]||sc[code]||kc[code];const row={code,name:state.cityNames[code]||source.name,users:uc[code]?.count||0,logins:lc[code]?.count||0,listings:sc[code]?.count||0,likes:kc[code]?.count||0};row.score=Math.round(25*(row.users/maxima.users+row.logins/maxima.logins+row.listings/maxima.listings+row.likes/maxima.likes));row.volume=row.users+row.logins+row.listings+row.likes;return row}).sort((a,b)=>b.volume-a.volume);
-    const reliableMix={Sale:Number(saleListings.newListingsInRange)||0,Rent:Number(rentListings.newListingsInRange)||0,Mandate:Number(mandateListings.newListingsInRange)||0,Requirement:Number(requirementListings.newListingsInRange)||0};
-    const classified=Object.values(reliableMix).reduce((total,value)=>total+value,0);
-    const unclassified=Math.max(0,(Number(listingOverview.newListingsInRange)||0)-classified);
-    if (unclassified) reliableMix.Unclassified=unclassified;
-    listingOverview.byTransactionType=reliableMix;
-    const cityTotals={users:userCities.reduce((t,x)=>t+(Number(x.count)||0),0),logins:loginCities.reduce((t,x)=>t+(Number(x.count)||0),0),listings:listingCities.reduce((t,x)=>t+(Number(x.count)||0),0),likes:likeCities.reduce((t,x)=>t+(Number(x.count)||0),0)};
-    const trackedListingsInRange = reliableMix.Mandate + reliableMix.Requirement;
-    state.data={overview,uniqueActiveUsers:loginOverview.uniqueActiveUsers,registrations:reg,logins,likes,listings,listingOverview,trackedListingsInRange,trackedLikesInRange:Number(likeOverview.totalLikesInRange)||0,likesScopeNote:likeOverview.scopeNote||'Covers date-ranged likes on Mandate and Requirement listings only.',contributors,cities:cityRows,cityTotals,excludedCities:{users:usersByCity.excluded,logins:loginsByCity.excluded,listings:listingsByCity.excluded,likes:likesByCity.excluded}};
-    renderReconciliationAudit({ overview, memberSummary, loginOverview, registrationTrend: reg, loginTrend: logins, listingOverview, listingTrend: listings, likeOverview, likeTrend: likes });
-    const firstRegistration=Number(reg[0]?.count)||0, lastRegistration=Number(reg.at(-1)?.count)||0;
-    const growthRate=firstRegistration ? (lastRegistration-firstRegistration)/firstRegistration*100 : (lastRegistration ? 100 : null), successRate=loginOverview.successRatePercent;
-    if (growthRate == null) qs('#growthRate').textContent = 'N/A';
-    else setCountUp('#growthRate', growthRate, value => `${value >= 0 ? '+' : ''}${value.toFixed(1)}%`);
-    if (successRate == null) qs('#successRate').textContent = 'N/A';
-    else setCountUp('#successRate', successRate, value => `${value.toFixed(1)}%`);
+    const citySources = { users: userCities, logins: loginCities, listings: listingCities, likes: likeCities };
+    const cityMetrics = { users: uc, logins: lc, listings: sc, likes: kc };
+    const cityPartial = Object.values(citySources).some(source => source === null);
+    const cityRows = codes.map(code => {
+      const source = uc[code] || lc[code] || sc[code] || kc[code];
+      const counts = Object.keys(citySources).map(key => [key, citySources[key] === null ? null : cityMetrics[key][code]?.count ?? 0]);
+      const score = cityPartial ? null : Math.round(25 * counts.reduce((total, [key, count]) => total + count / maxima[key], 0));
+      return { code, name: state.cityNames[code] || source.name, ...Object.fromEntries(counts), score,
+        volume: counts.reduce((total, [, count]) => total + (count ?? 0), 0) };
+    }).sort((a, b) => b.volume - a.volume);
+    const listingMix = Object.fromEntries(listingTypes.map(type => [type, metricNumber(data[type]?.newListingsInRange)]));
+    const mixComplete = Object.values(listingMix).every(value => value !== null);
+    if (mixComplete && overview.newListingsInRange !== null) {
+      const classified = Object.values(listingMix).reduce((total, value) => total + value, 0);
+      if (overview.newListingsInRange > classified) listingMix.Unclassified = overview.newListingsInRange - classified;
+    }
+    const cityTotals = Object.fromEntries(Object.entries(citySources).map(([key, rows]) =>
+      [key, rows?.reduce((sum, row) => sum + (metricNumber(row.count) ?? 0), 0)]));
+    const trackedListingsInRange = listingMix.Mandate !== null && listingMix.Requirement !== null
+      ? listingMix.Mandate + listingMix.Requirement : null;
+    const snapshot = {
+      overview, uniqueActiveUsers: loginOverview?.uniqueActiveUsers, registrations: null, logins, likes, listings,
+      listingMix, mixComplete, trackedListingsInRange, trackedLikesInRange: metricNumber(likeOverview?.totalLikesInRange),
+      likesScopeNote: likeOverview?.scopeNote || 'Covers date-ranged likes on Mandate and Requirement listings only.',
+      contributors, cities: cityRows, cityTotals, cityPartial,
+      excludedCities: { users: usersByCity.excluded, logins: loginsByCity.excluded, listings: listingsByCity.excluded, likes: likesByCity.excluded },
+    };
+    state.data = snapshot;
+    const audit = { memberSummary, loginOverview, loginTrend: logins, listingOverview, listingTrend: listings, likeOverview, likeTrend: likes, unavailable };
+    renderReconciliationAudit(audit);
+    setCountUp('#growthRate', null);
+    setCountUp('#successRate', loginOverview?.successRatePercent, value => `${value.toFixed(1)}%`);
     render();
     state.live=true;
-    qs('#executiveInsight').textContent=`${fmt(overview.newUsersInRange)} registered users and ${fmt(overview.newListingsInRange)} new listings in the selected period.`;
-    qs('#dataMode').textContent='TEST API';
-    qs('#serviceState').textContent='Test API · auto-refresh 5m';
-    qs('.status-dot').style.background='#9de36d';
-    showToast('Dashboard refreshed with live Brokket data');
+    const highlights = [[overview.newUsersInRange, 'registered users'], [overview.newListingsInRange, 'new listings']]
+      .filter(([value]) => value !== null).map(([value, label]) => `${fmt(value)} ${label}`);
+    qs('#executiveInsight').textContent = highlights.length ? `${highlights.join(' and ')} in the selected period.` : 'Some metrics are temporarily unavailable.';
+    const updateStatus = () => {
+      qs('#dataMode').textContent = unavailable.length ? 'PARTIAL DATA' : 'TEST API';
+      qs('#serviceState').textContent = unavailable.length ? 'Some data sources unavailable' : 'Test API · auto-refresh 5m';
+      qs('.status-dot').style.background = unavailable.length ? '#d6a855' : '#9de36d';
+    };
+    updateStatus();
+    void memberSummaryApi(false, trendQuery).catch(() => null).then(result => {
+      if (state.data !== snapshot || state.refreshQueued || !document.body.classList.contains('authenticated')) return;
+      const reg = result?.trendComplete && Array.isArray(result.trend) ? result.trend : null;
+      if (!reg) unavailable.push('CRM registration trend');
+      snapshot.registrations = reg;
+      if (reg) {
+        chart('#trendChart', reg, logins);
+        const first = metricNumber(reg[0]?.count);
+        const last = metricNumber(reg.at(-1)?.count);
+        setCountUp('#growthRate', first > 0 && last !== null ? (last - first) / first * 100 : null,
+          value => `${value >= 0 ? '+' : ''}${value.toFixed(1)}%`);
+      }
+      renderReconciliationAudit({ ...audit, registrationTrend: reg });
+      updateStatus();
+    });
+    showToast(unavailable.length ? 'Dashboard refreshed with available data' : 'Dashboard refreshed with live Brokket data');
   } catch (error) {
     state.data=null;
     state.live=false;
@@ -936,7 +1031,7 @@ async function refresh() {
     qs('#dashboardAuditError').hidden = true;
     showToast(error.message);
   }
-  await refreshAddendumData();
+  if (document.body.classList.contains('authenticated')) await refreshAddendumData();
   const now=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
   qs('#lastUpdated').textContent=`Fetched ${now} · Asia/Kolkata`;
   btn.classList.remove('loading');
